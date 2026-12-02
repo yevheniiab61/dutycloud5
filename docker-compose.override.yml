@@ -1,0 +1,35 @@
+# ЛР №5: Keycloak + змінні безпеки сервісів. Compose підхоплює цей файл автоматично разом із docker-compose.yml.
+# Для Codespaces у браузері: створіть .env з рядком KC_PUBLIC_URL=https://<назва>-8180.app.github.dev
+services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      KC_HOSTNAME: ${KC_PUBLIC_URL:-http://localhost:8180}
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_HTTP_ENABLED: "true"
+      KC_PROXY_HEADERS: xforwarded
+    ports: ["8180:8080"]
+    volumes:
+      - ./keycloak/dutycloud-realm.json:/opt/keycloak/data/import/dutycloud-realm.json:ro
+    networks: [dutycloud-net]
+
+  schedule-service:
+    environment:
+      AUTH_ENABLED: "true"
+      TOKEN_ISSUER: ${KC_PUBLIC_URL:-http://localhost:8180}/realms/dutycloud
+      JWKS_URL: http://keycloak:8080/realms/dutycloud/protocol/openid-connect/certs
+      CORS_ORIGINS: https://cad.kpi.ua,http://cad.kpi.ua,http://localhost:3000
+    labels:
+      - traefik.http.middlewares.schedule-rl.ratelimit.average=20
+      - traefik.http.middlewares.schedule-rl.ratelimit.burst=30
+      - traefik.http.routers.schedule.middlewares=schedule-rl
+
+  notification-service:
+    environment:
+      AUTH_ENABLED: "true"
+      TOKEN_ISSUER: ${KC_PUBLIC_URL:-http://localhost:8180}/realms/dutycloud
+      JWKS_URL: http://keycloak:8080/realms/dutycloud/protocol/openid-connect/certs
+      CORS_ORIGINS: https://cad.kpi.ua,http://cad.kpi.ua,http://localhost:3000
